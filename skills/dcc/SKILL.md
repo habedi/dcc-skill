@@ -1,0 +1,65 @@
+---
+name: dcc
+description: Select, look up, and apply color palettes from Sanzo Wada's A Dictionary of Color Combinations for UI/UX design, web theming, game art and shaders, brand systems, and color lookups.
+license: Apache-2.0 AND MIT
+metadata:
+  version: "0.1.0"
+---
+
+# Dictionary of Color Combinations
+
+Use the bundled catalog for exact names and values.
+It covers combinations 1–348 in order, with two colors in 1–120, three in 121–240, and four in 241–348.
+
+## Look Up Colors and Palettes
+
+Run these commands with paths relative to this skill directory.
+The script returns JSON and works offline.
+
+```sh
+python3 scripts/dcc.py palette 241
+python3 scripts/dcc.py colors "eugenia red"
+python3 scripts/dcc.py colors --book D "#0093a5"
+python3 scripts/dcc.py colors --near "#2563eb" --limit 5
+python3 scripts/dcc.py find --size 3 "Cerulian Blue" "#f9c1ce"
+python3 scripts/dcc.py find --size 3 --min-contrast 4.5 "Cerulian Blue"
+```
+
+- `palette` returns the numbered palette and its ordered swatch names and hex values.
+- `colors` searches names by case-insensitive substring or matches a full hex code with a leading `#`. It returns hex, RGB, CMYK, Lab, book, and
+  combination numbers. Use `--near HEX` to rank swatches by CIE Lab distance from any hex color, and `--limit N` to cap results.
+- `find` takes exact swatch names or full hex codes, ignores case, and requires every supplied swatch to be present. Use `--size` to filter by palette
+  size, `--min-contrast RATIO` to require at least one swatch pair with that WCAG contrast ratio, or omit swatches to browse by size. Use `colors`
+  to resolve spellings before trying a search again.
+- If Python is unavailable, read [references/colors.json](references/colors.json). Collect records whose `combinations` contain the requested number
+  in file order. The `swatch` field is the zero-based book index (A–F).
+
+## Apply a Palette
+
+For a UI/UX or design brief, select a few catalog palettes by size, contrast, and relevant swatches, then explain how each fits the brief.
+If starting from an existing brand or seed hex, run `colors --near HEX --limit 5` to find the closest Wada swatch, then run
+`find --min-contrast 4.5` with that swatch name to find matching combinations.
+
+Give the palette number and preserve swatch order and source spellings in the lookup.
+Map the swatches to UI roles and CSS tokens using a 60–30–10 visual weight balance:
+
+- **2-color palettes (1–120):** Assign the lighter or more neutral swatch as background or surface, and the stronger swatch as primary accent or ink.
+- **3-color palettes (121–240):** Assign background, primary or surface, and accent.
+- **4-color palettes (241–348):** Assign background, surface or border, primary, and accent or highlight.
+
+Check WCAG contrast for the actual text and background pair before claiming accessibility (at least 4.5:1 for normal text and 3:1 for large text or
+UI components).
+Many Wada palettes are mid-tone combinations without a high-contrast text/background pair.
+When that happens, keep the Wada swatches for surfaces, borders, primaries, and accents, and derive a tinted light or dark neutral for the page
+background or body text.
+Label any derived neutral, opacity, or lightness tweak as an adaptation.
+
+Use the stored sRGB hex or RGB values for screen work and game HUDs.
+For game engines and shaders, divide each RGB channel by 255 to get a normalized sRGB vector, and convert to linear RGB only when the shader or
+material expects it.
+For game art, biomes, and pixel-art sprites, map 2-, 3-, and 4-color palettes to skybox or background, terrain or mid-ground, character or focal
+elements, and interactive or hazard highlights.
+For print, the CMYK values are source transcriptions.
+Dull Violet Black has magenta recorded as 106. Verify it against the intended print reference before use.
+
+Read [references/source.md](references/source.md) when the user asks about provenance or color conversion.

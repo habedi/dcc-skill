@@ -1,0 +1,9 @@
+[project]
+name = "dcc-skill"
+version = "0.1.0"
+description = "Python environment for the DCC AI skill project"
+
+requires-python = ">=3.10,<4.0"
+dependencies = [
+    "pre-commit>=4.2.0",
+]
