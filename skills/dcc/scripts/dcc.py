@@ -83,7 +83,12 @@ def ciede2000(lab_a, lab_b):
     )
     chroma_term = (chroma_b - chroma_a) / (1 + 0.045 * mean_chroma)
     hue_term = hue_difference / (1 + 0.015 * mean_chroma * hue_weight)
-    return math.sqrt(lightness_term**2 + chroma_term**2 + hue_term**2 + rotation * chroma_term * hue_term)
+    return math.sqrt(
+        lightness_term**2
+        + chroma_term**2
+        + hue_term**2
+        + rotation * chroma_term * hue_term
+    )
 
 
 def relative_luminance(rgb):
@@ -118,10 +123,19 @@ def max_contrast(rgbs):
 
 
 def matches(color, query, *, partial_name=False):
-    if query.startswith("#"):
-        return color["hex"].casefold() == query
+    if query.startswith("#") or re.fullmatch(r"[0-9a-f]{6}", query):
+        return color["hex"].casefold() == "#" + query.removeprefix("#")
     name = color["name"].casefold()
     return query in name if partial_name else name == query
+
+
+def contains_all_swatches(swatches, queries):
+    """Return True if each query matches a distinct swatch in the palette."""
+    matched = {
+        next((i for i, color in enumerate(swatches) if matches(color, query)), None)
+        for query in queries
+    }
+    return None not in matched and len(matched) == len(queries)
 
 
 def palette_svg(number, swatches):
@@ -138,7 +152,8 @@ def palette_svg(number, swatches):
         f'  <title id="{title_id}">{title}</title>',
         f'  <desc id="{description_id}">{description}</desc>',
         '  <rect width="100%" height="100%" fill="white"/>',
-        f'  <text x="{padding}" y="30" font-family="sans-serif" font-size="20" font-weight="bold">{title}</text>',
+        f'  <text x="{padding}" y="30" font-family="sans-serif" '
+        f'font-size="20" font-weight="bold">{title}</text>',
         '  <g font-family="monospace" font-size="13" fill="#222">',
     ]
     for index, swatch in enumerate(swatches):
@@ -169,7 +184,7 @@ def palette_css(swatches, rgbs, assignments):
         roles[role] = index
 
     lines = [":root {"]
-    for role, index in sorted(roles.items(), key=lambda item: item[1]):
+    for role, index in sorted(roles.items(), key=lambda item: (item[1], item[0])):
         lines.append(f'  --{role}: {swatches[index]["hex"]};')
     lines.append("}")
 
@@ -202,7 +217,11 @@ def rank_palettes(palettes, catalog, seeds, distance, limit):
             **palette,
             "distance": round(score, 2),
             "assignments": [
-                {"seed": "#" + bytes(seed).hex(), "swatch_index": index, "distance": round(row[index], 2)}
+                {
+                    "seed": "#" + bytes(seed).hex(),
+                    "swatch_index": index,
+                    "distance": round(row[index], 2),
+                }
                 for seed, index, row in zip(seeds, indexes, costs)
             ],
         }
@@ -216,7 +235,9 @@ def main():
     palette = commands.add_parser("palette", help="look up a numbered palette")
     palette.add_argument("number", type=int)
     palette_output = palette.add_mutually_exclusive_group()
-    palette_output.add_argument("--contrast", action="store_true", help="include the pairwise contrast matrix")
+    palette_output.add_argument(
+        "--contrast", action="store_true", help="include the pairwise contrast matrix"
+    )
     palette_output.add_argument("--svg", action="store_true", help="render a labeled SVG preview")
     palette_output.add_argument("--css", action="extend", nargs="+", metavar="ROLE=SWATCH",
                                 help="export CSS custom properties")
@@ -231,7 +252,9 @@ def main():
     rank.add_argument("seeds", nargs="+", metavar="HEX", help="one to four seed hex colors")
     metrics = {"cie76": math.dist, "ciede2000": ciede2000}
     for command in (colors, rank):
-        command.add_argument("--metric", choices=metrics, help="color distance metric (default: cie76)")
+        command.add_argument(
+            "--metric", choices=metrics, help="color distance metric (default: cie76)"
+        )
         command.add_argument("--limit", type=int, help="maximum number of results to return")
     for command in (find, rank):
         command.add_argument("--size", type=int, choices=(2, 3, 4))
@@ -312,7 +335,8 @@ def main():
                 if ratio is not None:
                     status = "meets" if ratio >= 4.5 else "below"
                     print(
-                        f"Text/background contrast is {ratio:.3f}:1 ({status} the 4.5:1 threshold for normal text).",
+                        f"Text/background contrast is {ratio:.3f}:1 "
+                        f"({status} the 4.5:1 threshold for normal text).",
                         file=sys.stderr,
                     )
                 print(css)
@@ -320,15 +344,25 @@ def main():
             result = {"number": args.number, "colors": swatches}
             if args.contrast:
                 rgbs = palette_rgbs[args.number]
-                result["contrast"] = [[contrast_ratio(first, second) for second in rgbs] for first in rgbs]
+                result["contrast"] = [
+                    [contrast_ratio(first, second) for second in rgbs] for first in rgbs
+                ]
         else:
-            queries = [swatch.strip().casefold() for swatch in args.swatches] if args.command == "find" else []
+            queries = (
+                [swatch.strip().casefold() for swatch in args.swatches]
+                if args.command == "find"
+                else []
+            )
             tagged_numbers = None
             if args.command == "find" and args.tag is not None:
                 tags = json.loads(PALETTE_TAGS.read_text(encoding="utf-8"))
-                tagged_numbers = {int(number) for number, labels in tags.items() if args.tag in labels}
+                tagged_numbers = {
+                    int(number) for number, labels in tags.items() if args.tag in labels
+                }
                 if not tagged_numbers:
-                    available = ", ".join(sorted({tag for labels in tags.values() for tag in labels}))
+                    available = ", ".join(
+                        sorted({tag for labels in tags.values() for tag in labels})
+                    )
                     find.error(f"unknown palette tag {args.tag!r}. Available tags: {available}")
             result = [
                 {"number": number, "colors": swatches}
@@ -340,10 +374,11 @@ def main():
                     args.min_contrast is None
                     or max_contrast(palette_rgbs[number]) >= args.min_contrast
                 )
-                and all(any(matches(color, query) for color in swatches) for query in queries)
+                and contains_all_swatches(swatches, queries)
             ]
             if args.command == "rank":
-                result = rank_palettes(result, catalog, seeds, metrics[args.metric or "cie76"], args.limit)
+                metric = metrics[args.metric or "cie76"]
+                result = rank_palettes(result, catalog, seeds, metric, args.limit)
 
     print(json.dumps(result))
 

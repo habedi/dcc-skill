@@ -66,7 +66,9 @@ class DccTests(unittest.TestCase):
         for number in ("1", "121", "241"):
             with self.subTest(number=number):
                 swatches = self.query("palette", number)["colors"]
-                output = subprocess.check_output([sys.executable, str(SCRIPT), "palette", number, "--svg"])
+                output = subprocess.check_output(
+                    [sys.executable, str(SCRIPT), "palette", number, "--svg"]
+                )
                 svg = ElementTree.fromstring(output)
                 self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
                 self.assertEqual(svg.findtext("{*}title"), f"Palette {number}")
@@ -76,8 +78,10 @@ class DccTests(unittest.TestCase):
                                  [swatch[key] for swatch in swatches for key in ("name", "hex")])
 
     def test_palette_svg_and_contrast_are_mutually_exclusive(self):
-        result = subprocess.run([sys.executable, str(SCRIPT), "palette", "241", "--svg", "--contrast"],
-                                capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "palette", "241", "--svg", "--contrast"],
+            capture_output=True, text=True,
+        )
         self.assertEqual(result.returncode, 2)
         self.assertIn("not allowed with", result.stderr)
 
@@ -92,8 +96,11 @@ class DccTests(unittest.TestCase):
                      f"text={text}", "background=#FFEFae", "accent=#dd4027"],
                     capture_output=True, text=True, check=True,
                 )
-                self.assertEqual(result.stdout, f":root {{\n  --accent: #dd4027;\n  --background: #ffefae;\n"
-                                                f"  --text: {hex_code};\n}}\n")
+                self.assertEqual(
+                    result.stdout,
+                    f":root {{\n  --accent: #dd4027;\n  --background: #ffefae;\n"
+                    f"  --text: {hex_code};\n}}\n",
+                )
                 self.assertIn(f"{ratio}:1 ({status} the 4.5:1 threshold", result.stderr)
 
     def test_palette_css_exports_an_individual_role_without_a_contrast_report(self):
@@ -102,6 +109,20 @@ class DccTests(unittest.TestCase):
             capture_output=True, text=True, check=True,
         )
         self.assertEqual(result.stdout, ":root {\n  --brand-accent: #dd4027;\n}\n")
+        self.assertEqual(result.stderr, "")
+
+    def test_palette_css_accepts_hex_without_hash_and_sorts_shared_swatch_roles(self):
+        result = subprocess.run(
+            [
+                sys.executable, str(SCRIPT), "palette", "241", "--css",
+                "surface=ffefae", "background=FFEFae",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(
+            result.stdout,
+            ":root {\n  --background: #ffefae;\n  --surface: #ffefae;\n}\n",
+        )
         self.assertEqual(result.stderr, "")
 
     def test_palette_css_rejects_invalid_assignments_without_exporting(self):
@@ -125,13 +146,16 @@ class DccTests(unittest.TestCase):
         self.assertEqual([color["name"] for color in variants],
                          ["Eugenia Red | A", "Eugenia Red | B"])
         self.assertEqual(self.query("colors", "--book", "a", "#DA525D"), variants[1:])
+        self.assertEqual(self.query("colors", "--book", "a", "da525d"), variants[1:])
         self.assertEqual(self.query("colors", "--book", "B", "#DA525D"), [])
         self.assertEqual(self.query("colors", "Dull Violet Black")[0]["cmyk"], [95, 106, 38, 50])
 
     def test_find_requires_all_exact_swatches(self):
         found = self.query("find", "--size", "3", "cerulian blue", "#F9C1CE")
         self.assertEqual(found, [self.query("palette", "227")])
+        self.assertEqual(self.query("find", "--size", "3", "cerulian blue", "f9c1ce"), found)
         self.assertEqual(self.query("find", "--size", "2", "Cerulian Blue", "#f9c1ce"), [])
+        self.assertEqual(self.query("find", "Red Orange", "#dd4027"), [])
         self.assertEqual(self.query("find", "Cerulian"), [])
 
     def test_find_returns_curated_palettes_in_catalog_order(self):
@@ -141,12 +165,17 @@ class DccTests(unittest.TestCase):
         self.assertLessEqual(tags.keys(), palettes.keys())
         for tag in ("botanical", "earthy", "industrial"):
             with self.subTest(tag=tag):
-                expected = [palette for number, palette in palettes.items() if tag in tags.get(number, [])]
+                expected = [
+                    palette for number, palette in palettes.items()
+                    if tag in tags.get(number, [])
+                ]
                 self.assertTrue(expected)
                 self.assertEqual(self.query("find", "--tag", tag), expected)
 
     def test_find_combines_case_insensitive_tag_with_other_filters(self):
-        found = self.query("find", "--tag", "INDUSTRIAL", "--size", "3", "--min-contrast", "9.5", "Neutral Gray")
+        found = self.query(
+            "find", "--tag", "INDUSTRIAL", "--size", "3", "--min-contrast", "9.5", "Neutral Gray"
+        )
         self.assertEqual([palette["number"] for palette in found], [139, 221])
         self.assertEqual(self.query("find", "--tag", "industrial", "--min-contrast", "21"), [])
 
@@ -154,7 +183,10 @@ class DccTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(SCRIPT), "find", "--tag", "unknown"],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("unknown palette tag 'unknown'. Available tags: botanical, earthy, industrial", result.stderr)
+        self.assertIn(
+            "unknown palette tag 'unknown'. Available tags: botanical, earthy, industrial",
+            result.stderr,
+        )
 
     def test_unknown_palette_number(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "palette", "349"],
@@ -273,7 +305,9 @@ class DccTests(unittest.TestCase):
             (("colors", "--metric", "cie76"), "--metric requires --near"),
         ):
             with self.subTest(args=args):
-                result = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), *args], capture_output=True, text=True
+                )
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(message, result.stderr)
 
