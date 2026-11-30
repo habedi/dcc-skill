@@ -9,7 +9,7 @@
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/habedi/dcc-skill/tests.yml?branch=main&label=tests&style=flat&labelColor=282c34&logo=github)](https://github.com/habedi/dcc-skill/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-507ec6?style=flat&labelColor=282c34&logo=open-source-initiative&logoColor=white)](#license)
-[![Version](https://img.shields.io/badge/version-0.2.0-yellow?style=flat&labelColor=282c34)](skills/dcc/SKILL.md)
+[![Version](https://img.shields.io/badge/version-0.3.0-yellow?style=flat&labelColor=282c34)](skills/dcc/SKILL.md)
 
 </div>
 
@@ -21,8 +21,10 @@ The DCC skill gives AI agents offline access to Sanzo Wada's *A Dictionary of Co
 
 * 348 color palettes and 159 swatches in hex, RGB, CMYK, and Lab.
 * Theme UI, web apps, and games with 2-, 3-, and 4-color combinations.
-* Match any hex color to the closest Wada swatch.
-* Filter by WCAG contrast and palette size.
+* Match a hex color to Wada swatches, or rank palettes against up to four seed colors.
+* Browse curated `botanical`, `earthy`, and `industrial` palettes.
+* Filter by WCAG contrast and palette size, and inspect every contrast pair in a palette.
+* Export a numbered palette as a labeled SVG preview or CSS custom properties.
 
 ---
 
@@ -54,14 +56,29 @@ Additionally, you can query the dataset directly from the repository root:
 # Look up a numbered palette in swatch order
 python3 skills/dcc/scripts/dcc.py palette 241
 
+# Show the palette's WCAG contrast matrix in swatch order
+python3 skills/dcc/scripts/dcc.py palette 241 --contrast
+
+# Save a labeled SVG preview
+python3 skills/dcc/scripts/dcc.py palette 241 --svg > palette-241.svg
+
+# Export CSS roles and report text contrast on stderr
+python3 skills/dcc/scripts/dcc.py palette 241 --css 'background=#ffefae' 'text=Dark Medici Blue' 'accent=#dd4027' > palette-241.css
+
 # Search swatches by name or hex
 python3 skills/dcc/scripts/dcc.py colors 'eugenia red'
 
-# Find the closest Wada swatches to an existing brand hex
-python3 skills/dcc/scripts/dcc.py colors --near '#2563eb' --limit 5
+# Find the closest Wada swatches using CIEDE2000
+python3 skills/dcc/scripts/dcc.py colors --near '#2563eb' --metric ciede2000 --limit 5
 
 # Find 3-color palettes containing a swatch, filtered by WCAG contrast
 python3 skills/dcc/scripts/dcc.py find --size 3 --min-contrast 4.5 'Cerulian Blue'
+
+# Browse earthy 4-color palettes with a pair at 4.5:1 or higher
+python3 skills/dcc/scripts/dcc.py find --tag earthy --size 4 --min-contrast 4.5
+
+# Rank 3-color palettes against two seed colors
+python3 skills/dcc/scripts/dcc.py rank '#2563eb' '#ffefae' --size 3 --limit 5
 ```
 
 ---
