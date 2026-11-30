@@ -14,10 +14,11 @@ It covers combinations 1–348 in order, with two colors in 1–120, three in 12
 ## Look Up Colors and Palettes
 
 Run these commands with paths relative to this skill directory.
-The script returns JSON and works offline.
+The script works offline and returns JSON by default.
 
 ```sh
 python3 scripts/dcc.py palette 241 --contrast
+python3 scripts/dcc.py palette 241 --svg > palette-241.svg
 python3 scripts/dcc.py colors "eugenia red"
 python3 scripts/dcc.py colors --book D "#0093a5"
 python3 scripts/dcc.py colors --near "#2563eb" --metric ciede2000 --limit 5
@@ -27,7 +28,8 @@ python3 scripts/dcc.py rank "#2563eb" "#ffefae" --size 3 --min-contrast 4.5 --li
 ```
 
 - `palette` returns the numbered palette and its ordered swatch names and hex values. Add `--contrast` for the `contrast` matrix. Rows and columns
-  follow swatch order, and the ratios are unrounded.
+  follow swatch order, and the ratios are unrounded. Use `--svg` to write a standalone preview with the palette number, swatch names, and hex values
+  in source order. Run the two options in separate calls if you need both outputs.
 - `colors` searches names by case-insensitive substring or matches a full hex code with a leading `#`. It returns hex, RGB, CMYK, Lab, book, and
   combination numbers. Use `--near HEX` with six hex digits and an optional leading `#`. Distances use Euclidean Lab (`cie76`) by default. Use
   `--metric ciede2000` for CIEDE2000. Both metrics convert the screen sRGB values to D50 Lab. Use `--limit N` to cap results.

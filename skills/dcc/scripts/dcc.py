@@ -6,6 +6,7 @@ import math
 import re
 from itertools import permutations
 from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
 
 CATALOG = Path(__file__).resolve().parents[1] / "references" / "colors.json"
 BOOKS = "ABCDEF"
@@ -121,6 +122,35 @@ def matches(color, query, *, partial_name=False):
     return query in name if partial_name else name == query
 
 
+def palette_svg(number, swatches):
+    """Render a numbered palette as a standalone SVG."""
+    padding, swatch_width, gap, height = 16, 200, 12, 192
+    width = 2 * padding + len(swatches) * (swatch_width + gap) - gap
+    title = f"Palette {number}"
+    title_id, description_id = f"palette-{number}-title", f"palette-{number}-desc"
+    description = escape(", ".join(f'{swatch["name"]} ({swatch["hex"]})' for swatch in swatches))
+    lines = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-labelledby="{title_id}" '
+        f'aria-describedby="{description_id}">',
+        f'  <title id="{title_id}">{title}</title>',
+        f'  <desc id="{description_id}">{description}</desc>',
+        '  <rect width="100%" height="100%" fill="white"/>',
+        f'  <text x="{padding}" y="30" font-family="sans-serif" font-size="20" font-weight="bold">{title}</text>',
+        '  <g font-family="monospace" font-size="13" fill="#222">',
+    ]
+    for index, swatch in enumerate(swatches):
+        x = padding + index * (swatch_width + gap)
+        name, hex_code = escape(swatch["name"]), swatch["hex"]
+        lines.extend([
+            f'    <rect x="{x}" y="44" width="{swatch_width}" height="88" '
+            f'fill={quoteattr(hex_code)} stroke="#ddd"/>',
+            f'    <text x="{x}" y="154">{name}</text>',
+            f'    <text x="{x}" y="174">{escape(hex_code)}</text>',
+        ])
+    return "\n".join([*lines, '  </g>', '</svg>'])
+
+
 def rank_palettes(palettes, catalog, seeds, distance, limit):
     labs = {color["hex"]: srgb_to_lab(color["rgb"]) for color in catalog}
     distances = []
@@ -157,7 +187,9 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     palette = commands.add_parser("palette", help="look up a numbered palette")
     palette.add_argument("number", type=int)
-    palette.add_argument("--contrast", action="store_true", help="include the pairwise contrast matrix")
+    palette_output = palette.add_mutually_exclusive_group()
+    palette_output.add_argument("--contrast", action="store_true", help="include the pairwise contrast matrix")
+    palette_output.add_argument("--svg", action="store_true", help="render a labeled SVG preview")
     colors = commands.add_parser("colors", help="look up swatches by name or hex")
     colors.add_argument("query", nargs="?", default="")
     colors.add_argument("--book", type=str.upper, choices=tuple(BOOKS))
@@ -237,7 +269,11 @@ def main():
         if args.command == "palette":
             if args.number not in palettes:
                 parser.error(f"unknown palette number: {args.number}")
-            result = {"number": args.number, "colors": palettes[args.number]}
+            swatches = palettes[args.number]
+            if args.svg:
+                print(palette_svg(args.number, swatches))
+                return
+            result = {"number": args.number, "colors": swatches}
             if args.contrast:
                 rgbs = palette_rgbs[args.number]
                 result["contrast"] = [[contrast_ratio(first, second) for second in rgbs] for first in rgbs]

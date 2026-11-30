@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from xml.etree import ElementTree
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "dcc" / "scripts" / "dcc.py"
 
@@ -60,6 +61,25 @@ class DccTests(unittest.TestCase):
         self.assertEqual(matrix, [list(column) for column in zip(*matrix)])
         self.assertAlmostEqual(matrix[1][2], 2.02752952)
         self.assertAlmostEqual(matrix[1][3], 4.60281275)
+
+    def test_palette_svg_preserves_swatch_labels_and_colors(self):
+        for number in ("1", "121", "241"):
+            with self.subTest(number=number):
+                swatches = self.query("palette", number)["colors"]
+                output = subprocess.check_output([sys.executable, str(SCRIPT), "palette", number, "--svg"])
+                svg = ElementTree.fromstring(output)
+                self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
+                self.assertEqual(svg.findtext("{*}title"), f"Palette {number}")
+                self.assertEqual([rect.get("fill") for rect in svg.findall("{*}g/{*}rect")],
+                                 [swatch["hex"] for swatch in swatches])
+                self.assertEqual([label.text for label in svg.findall("{*}g/{*}text")],
+                                 [swatch[key] for swatch in swatches for key in ("name", "hex")])
+
+    def test_palette_svg_and_contrast_are_mutually_exclusive(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), "palette", "241", "--svg", "--contrast"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not allowed with", result.stderr)
 
     def test_search_by_name_hex_and_book(self):
         variants = self.query("colors", "eugenia red")
