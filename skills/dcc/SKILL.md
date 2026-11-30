@@ -3,7 +3,7 @@ name: dcc
 description: Select, look up, and apply color palettes from Sanzo Wada's A Dictionary of Color Combinations for UI/UX design, web theming, game art and shaders, brand systems, and color lookups.
 license: Apache-2.0 AND MIT
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Dictionary of Color Combinations
