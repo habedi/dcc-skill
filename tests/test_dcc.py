@@ -1,4 +1,5 @@
 import json
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -50,6 +51,16 @@ class DccTests(unittest.TestCase):
             },
         )
 
+    def test_palette_contrast_matrix_uses_swatch_order(self):
+        palette = self.query("palette", "241", "--contrast")
+        matrix = palette.pop("contrast")
+        self.assertEqual(palette, self.query("palette", "241"))
+        self.assertEqual([len(row) for row in matrix], [4] * 4)
+        self.assertEqual([matrix[i][i] for i in range(4)], [1.0] * 4)
+        self.assertEqual(matrix, [list(column) for column in zip(*matrix)])
+        self.assertAlmostEqual(matrix[1][2], 2.02752952)
+        self.assertAlmostEqual(matrix[1][3], 4.60281275)
+
     def test_search_by_name_hex_and_book(self):
         variants = self.query("colors", "eugenia red")
         self.assertEqual([color["name"] for color in variants],
@@ -96,6 +107,27 @@ class DccTests(unittest.TestCase):
         self.assertEqual([color["name"] for color in nearest], ["Red Violet", "Blue Violet"])
         self.assertEqual([color["distance"] for color in nearest], [44.81, 44.81])
 
+    def test_ciede2000_reference_pairs(self):
+        distance = runpy.run_path(str(SCRIPT))["ciede2000"]
+        # Reference pairs 1, 7, and 10–11 from Sharma, Wu, and Dalal (2005).
+        for first, second, expected in (
+            ((50, 2.6772, -79.7751), (50, 0, -82.7485), 2.0425),
+            ((50, 0, 0), (50, -1, 2), 2.3669),
+            ((50, 2.49, -0.001), (50, -2.49, 0.001), 7.1792),
+            ((50, 2.49, -0.001), (50, -2.49, 0.0011), 7.2195),
+        ):
+            with self.subTest(first=first, second=second):
+                self.assertAlmostEqual(distance(first, second), expected, delta=0.00005)
+                self.assertAlmostEqual(distance(second, first), expected, delta=0.00005)
+
+    def test_colors_near_accepts_either_metric(self):
+        args = ("colors", "--near", "#2563eb", "--limit", "1")
+        [default] = self.query(*args)
+        self.assertEqual(self.query(*args, "--metric", "cie76"), [default])
+        [closest] = self.query(*args, "--metric", "ciede2000")
+        self.assertEqual((closest["name"], closest["distance"]), ("Blue", 8.59))
+        self.assertNotEqual(closest["distance"], default["distance"])
+
     def test_colors_near_rejects_invalid_hex(self):
         for hex_code in ("not-a-hex", "##00ff00", "#-1ff00", "#a 0000"):
             with self.subTest(hex_code=hex_code):
@@ -127,6 +159,42 @@ class DccTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("--min-contrast", result.stderr)
+
+    def test_rank_matches_seed_order_without_reordering_swatches(self):
+        [match] = self.query(
+            "rank", "547076", "#DD4027", "#ffefae", "--size", "4",
+            "--min-contrast", "4.5", "--metric", "ciede2000", "--limit", "1",
+        )
+        self.assertEqual(match, {
+            **self.query("palette", "241"),
+            "distance": 0,
+            "assignments": [
+                {"seed": "#547076", "swatch_index": 3, "distance": 0},
+                {"seed": "#dd4027", "swatch_index": 0, "distance": 0},
+                {"seed": "#ffefae", "swatch_index": 1, "distance": 0},
+            ],
+        })
+        self.assertEqual(self.query("rank", "547076", "--min-contrast", "21"), [])
+
+    def test_rank_uses_distinct_swatches_and_breaks_ties_by_palette_number(self):
+        [match] = self.query("rank", "dd4027", "dd4027", "--limit", "1")
+        self.assertGreater(match["distance"], 0)
+        self.assertEqual(len({item["swatch_index"] for item in match["assignments"]}), 2)
+        ranked = self.query("rank", "dd4027", "--limit", "3")
+        self.assertEqual([p["distance"] for p in ranked], [0, 0, 0])
+        self.assertEqual([p["number"] for p in ranked], sorted(p["number"] for p in ranked))
+
+    def test_rank_and_metric_reject_invalid_arguments(self):
+        for args, message in (
+            (("rank", "bad"), "invalid hex color"),
+            (("rank", *["dd4027"] * 5), "at most four"),
+            (("rank", *["dd4027"] * 3, "--size", "2"), "--size must be at least"),
+            (("colors", "--metric", "cie76"), "--metric requires --near"),
+        ):
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
 
 
 if __name__ == "__main__":

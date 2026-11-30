@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import re
+from itertools import permutations
 from pathlib import Path
 
 CATALOG = Path(__file__).resolve().parents[1] / "references" / "colors.json"
@@ -35,6 +36,51 @@ def srgb_to_lab(rgb):
         for t in (x / 0.96422, y / 1.0, z / 0.82521)
     )
     return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
+
+
+def ciede2000(lab_a, lab_b):
+    """Return ΔE00 with unit weights, using Sharma, Wu, and Dalal (2005)."""
+    lightness_a, a_a, b_a = lab_a
+    lightness_b, a_b, b_b = lab_b
+    mean_chroma_power = ((math.hypot(a_a, b_a) + math.hypot(a_b, b_b)) / 2) ** 7
+    correction = 0.5 * (1 - math.sqrt(mean_chroma_power / (mean_chroma_power + 25**7)))
+    a_a *= 1 + correction
+    a_b *= 1 + correction
+    chroma_a, chroma_b = math.hypot(a_a, b_a), math.hypot(a_b, b_b)
+    hue_a = math.degrees(math.atan2(b_a, a_a)) % 360 if chroma_a else 0
+    hue_b = math.degrees(math.atan2(b_b, a_b)) % 360 if chroma_b else 0
+
+    hue_delta = hue_b - hue_a
+    hue_sum = hue_a + hue_b
+    if not chroma_a or not chroma_b:
+        hue_delta = 0
+        mean_hue = hue_sum
+    elif abs(hue_delta) <= 180:
+        mean_hue = hue_sum / 2
+    else:
+        hue_delta -= math.copysign(360, hue_delta)
+        mean_hue = (hue_sum + 360 if hue_sum < 360 else hue_sum - 360) / 2
+    hue_difference = 2 * math.sqrt(chroma_a * chroma_b) * math.sin(math.radians(hue_delta / 2))
+
+    mean_chroma = (chroma_a + chroma_b) / 2
+    lightness_offset_squared = ((lightness_a + lightness_b) / 2 - 50) ** 2
+    hue_weight = (
+        1
+        - 0.17 * math.cos(math.radians(mean_hue - 30))
+        + 0.24 * math.cos(math.radians(2 * mean_hue))
+        + 0.32 * math.cos(math.radians(3 * mean_hue + 6))
+        - 0.20 * math.cos(math.radians(4 * mean_hue - 63))
+    )
+    rotation_angle = 30 * math.exp(-((mean_hue - 275) / 25) ** 2)
+    rotation = -2 * math.sin(math.radians(2 * rotation_angle)) * math.sqrt(
+        mean_chroma**7 / (mean_chroma**7 + 25**7)
+    )
+    lightness_term = (lightness_b - lightness_a) / (
+        1 + 0.015 * lightness_offset_squared / math.sqrt(20 + lightness_offset_squared)
+    )
+    chroma_term = (chroma_b - chroma_a) / (1 + 0.045 * mean_chroma)
+    hue_term = hue_difference / (1 + 0.015 * mean_chroma * hue_weight)
+    return math.sqrt(lightness_term**2 + chroma_term**2 + hue_term**2 + rotation * chroma_term * hue_term)
 
 
 def relative_luminance(rgb):
@@ -75,41 +121,89 @@ def matches(color, query, *, partial_name=False):
     return query in name if partial_name else name == query
 
 
+def rank_palettes(palettes, catalog, seeds, distance, limit):
+    labs = {color["hex"]: srgb_to_lab(color["rgb"]) for color in catalog}
+    distances = []
+    for seed in seeds:
+        seed_lab = srgb_to_lab(seed)
+        distances.append({hex_code: distance(seed_lab, lab) for hex_code, lab in labs.items()})
+
+    ranked = []
+    for palette in palettes:
+        swatches = palette["colors"]
+        costs = [[row[swatch["hex"]] for swatch in swatches] for row in distances]
+        score, indexes = min(
+            (math.fsum(row[index] for row, index in zip(costs, indexes)), indexes)
+            for indexes in permutations(range(len(swatches)), len(seeds))
+        )
+        ranked.append((score, palette["number"], indexes, costs, palette))
+
+    ranked.sort(key=lambda entry: entry[:2])
+    return [
+        {
+            **palette,
+            "distance": round(score, 2),
+            "assignments": [
+                {"seed": "#" + bytes(seed).hex(), "swatch_index": index, "distance": round(row[index], 2)}
+                for seed, index, row in zip(seeds, indexes, costs)
+            ],
+        }
+        for score, _, indexes, costs, palette in ranked[:limit]
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     palette = commands.add_parser("palette", help="look up a numbered palette")
     palette.add_argument("number", type=int)
+    palette.add_argument("--contrast", action="store_true", help="include the pairwise contrast matrix")
     colors = commands.add_parser("colors", help="look up swatches by name or hex")
     colors.add_argument("query", nargs="?", default="")
     colors.add_argument("--book", type=str.upper, choices=tuple(BOOKS))
     colors.add_argument("--near", help="rank closest swatches to a hex color")
-    colors.add_argument("--limit", type=int, help="maximum number of swatches to return")
     find = commands.add_parser("find", help="find palettes containing all supplied swatches")
     find.add_argument("swatches", nargs="*", help="exact swatch names or full hex codes")
-    find.add_argument("--size", type=int, choices=(2, 3, 4))
-    find.add_argument(
-        "--min-contrast",
-        type=float,
-        help="minimum WCAG contrast ratio (1 to 21) between at least two swatches",
-    )
+    rank = commands.add_parser("rank", help="rank palettes by distance to seed colors")
+    rank.add_argument("seeds", nargs="+", metavar="HEX", help="one to four seed hex colors")
+    metrics = {"cie76": math.dist, "ciede2000": ciede2000}
+    for command in (colors, rank):
+        command.add_argument("--metric", choices=metrics, help="color distance metric (default: cie76)")
+        command.add_argument("--limit", type=int, help="maximum number of results to return")
+    for command in (find, rank):
+        command.add_argument("--size", type=int, choices=(2, 3, 4))
+        command.add_argument(
+            "--min-contrast",
+            type=float,
+            help="minimum WCAG contrast ratio (1 to 21) between at least two swatches",
+        )
     args = parser.parse_args()
 
-    if args.command == "colors" and args.limit is not None and args.limit <= 0:
+    if args.command in ("colors", "rank") and args.limit is not None and args.limit <= 0:
         parser.error("--limit must be positive")
-    if args.command == "find" and args.min_contrast is not None:
+    if args.command in ("find", "rank") and args.min_contrast is not None:
         if not 1 <= args.min_contrast <= 21:
             parser.error("--min-contrast must be between 1 and 21")
 
     target_lab = None
-    if args.command == "colors" and args.near is not None:
-        try:
+    seeds = []
+    try:
+        if args.command == "colors" and args.near is not None:
             target_lab = srgb_to_lab(parse_hex(args.near))
-        except ValueError:
-            parser.error(f"invalid hex color: {args.near}")
+        if args.command == "rank":
+            if len(args.seeds) > 4:
+                parser.error("rank accepts at most four seed colors")
+            if args.size is not None and len(args.seeds) > args.size:
+                parser.error("--size must be at least the number of seed colors")
+            seeds = [parse_hex(seed) for seed in args.seeds]
+    except ValueError as error:
+        parser.error(str(error))
 
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     if args.command == "colors":
+        if args.metric is not None and target_lab is None:
+            parser.error("--metric requires --near for colors")
+        distance = metrics[args.metric or "cie76"]
         query = args.query.strip().casefold()
         result = []
         for color in catalog:
@@ -121,7 +215,7 @@ def main():
                 del entry["swatch"]
                 item = {"book": book, **entry}
                 if target_lab is not None:
-                    item["distance"] = math.dist(srgb_to_lab(color["rgb"]), target_lab)
+                    item["distance"] = distance(srgb_to_lab(color["rgb"]), target_lab)
                 result.append(item)
         if target_lab is not None:
             result.sort(key=lambda item: item["distance"])
@@ -144,18 +238,24 @@ def main():
             if args.number not in palettes:
                 parser.error(f"unknown palette number: {args.number}")
             result = {"number": args.number, "colors": palettes[args.number]}
+            if args.contrast:
+                rgbs = palette_rgbs[args.number]
+                result["contrast"] = [[contrast_ratio(first, second) for second in rgbs] for first in rgbs]
         else:
-            queries = [swatch.strip().casefold() for swatch in args.swatches]
+            queries = [swatch.strip().casefold() for swatch in args.swatches] if args.command == "find" else []
             result = [
                 {"number": number, "colors": swatches}
                 for number, swatches in sorted(palettes.items())
                 if (args.size is None or len(swatches) == args.size)
+                and len(swatches) >= len(seeds)
                 and (
                     args.min_contrast is None
                     or max_contrast(palette_rgbs[number]) >= args.min_contrast
                 )
                 and all(any(matches(color, query) for color in swatches) for query in queries)
             ]
+            if args.command == "rank":
+                result = rank_palettes(result, catalog, seeds, metrics[args.metric or "cie76"], args.limit)
 
     print(json.dumps(result))
 
