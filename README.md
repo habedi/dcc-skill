@@ -7,7 +7,7 @@
 
 <h2>DCC Skill</h2>
 
-[![Tests](https://img.shields.io/github/actions/workflow/status/idea-playground/dcc-skill/tests.yml?branch=main&label=tests&style=flat&labelColor=282c34&logo=github)](https://github.com/idea-playground/dcc-skill/actions/workflows/tests.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/habedi/dcc-skill/tests.yml?branch=main&label=tests&style=flat&labelColor=282c34&logo=github)](https://github.com/habedi/dcc-skill/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-507ec6?style=flat&labelColor=282c34&logo=open-source-initiative&logoColor=white)](#license)
 [![Version](https://img.shields.io/badge/version-0.2.0-yellow?style=flat&labelColor=282c34)](skills/dcc/SKILL.md)
 
