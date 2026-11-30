@@ -10,6 +10,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 CATALOG = Path(__file__).resolve().parents[1] / "references" / "colors.json"
+PALETTE_TAGS = CATALOG.with_name("palette-tags.json")
 BOOKS = "ABCDEF"
 
 
@@ -225,6 +226,7 @@ def main():
     colors.add_argument("--near", help="rank closest swatches to a hex color")
     find = commands.add_parser("find", help="find palettes containing all supplied swatches")
     find.add_argument("swatches", nargs="*", help="exact swatch names or full hex codes")
+    find.add_argument("--tag", type=str.casefold, help="filter by a curated palette tag")
     rank = commands.add_parser("rank", help="rank palettes by distance to seed colors")
     rank.add_argument("seeds", nargs="+", metavar="HEX", help="one to four seed hex colors")
     metrics = {"cie76": math.dist, "ciede2000": ciede2000}
@@ -321,10 +323,18 @@ def main():
                 result["contrast"] = [[contrast_ratio(first, second) for second in rgbs] for first in rgbs]
         else:
             queries = [swatch.strip().casefold() for swatch in args.swatches] if args.command == "find" else []
+            tagged_numbers = None
+            if args.command == "find" and args.tag is not None:
+                tags = json.loads(PALETTE_TAGS.read_text(encoding="utf-8"))
+                tagged_numbers = {int(number) for number, labels in tags.items() if args.tag in labels}
+                if not tagged_numbers:
+                    available = ", ".join(sorted({tag for labels in tags.values() for tag in labels}))
+                    find.error(f"unknown palette tag {args.tag!r}. Available tags: {available}")
             result = [
                 {"number": number, "colors": swatches}
                 for number, swatches in sorted(palettes.items())
                 if (args.size is None or len(swatches) == args.size)
+                and (tagged_numbers is None or number in tagged_numbers)
                 and len(swatches) >= len(seeds)
                 and (
                     args.min_contrast is None

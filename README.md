@@ -22,6 +22,7 @@ The DCC skill gives AI agents offline access to Sanzo Wada's *A Dictionary of Co
 * 348 color palettes and 159 swatches in hex, RGB, CMYK, and Lab.
 * Theme UI, web apps, and games with 2-, 3-, and 4-color combinations.
 * Match a hex color to Wada swatches, or rank palettes against up to four seed colors.
+* Browse curated `botanical`, `earthy`, and `industrial` palettes.
 * Filter by WCAG contrast and palette size, and inspect every contrast pair in a palette.
 * Export a numbered palette as a labeled SVG preview or CSS custom properties.
 
@@ -72,6 +73,9 @@ python3 skills/dcc/scripts/dcc.py colors --near '#2563eb' --metric ciede2000 --l
 
 # Find 3-color palettes containing a swatch, filtered by WCAG contrast
 python3 skills/dcc/scripts/dcc.py find --size 3 --min-contrast 4.5 'Cerulian Blue'
+
+# Browse earthy 4-color palettes with a pair at 4.5:1 or higher
+python3 skills/dcc/scripts/dcc.py find --tag earthy --size 4 --min-contrast 4.5
 
 # Rank 3-color palettes against two seed colors
 python3 skills/dcc/scripts/dcc.py rank '#2563eb' '#ffefae' --size 3 --limit 5

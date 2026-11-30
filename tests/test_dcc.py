@@ -134,6 +134,28 @@ class DccTests(unittest.TestCase):
         self.assertEqual(self.query("find", "--size", "2", "Cerulian Blue", "#f9c1ce"), [])
         self.assertEqual(self.query("find", "Cerulian"), [])
 
+    def test_find_returns_curated_palettes_in_catalog_order(self):
+        path = SCRIPT.parent.parent / "references" / "palette-tags.json"
+        tags = json.loads(path.read_text(encoding="utf-8"))
+        palettes = {str(palette["number"]): palette for palette in self.query("find")}
+        self.assertLessEqual(tags.keys(), palettes.keys())
+        for tag in ("botanical", "earthy", "industrial"):
+            with self.subTest(tag=tag):
+                expected = [palette for number, palette in palettes.items() if tag in tags.get(number, [])]
+                self.assertTrue(expected)
+                self.assertEqual(self.query("find", "--tag", tag), expected)
+
+    def test_find_combines_case_insensitive_tag_with_other_filters(self):
+        found = self.query("find", "--tag", "INDUSTRIAL", "--size", "3", "--min-contrast", "9.5", "Neutral Gray")
+        self.assertEqual([palette["number"] for palette in found], [139, 221])
+        self.assertEqual(self.query("find", "--tag", "industrial", "--min-contrast", "21"), [])
+
+    def test_find_lists_available_tags_on_invalid_tag(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), "find", "--tag", "unknown"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unknown palette tag 'unknown'. Available tags: botanical, earthy, industrial", result.stderr)
+
     def test_unknown_palette_number(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "palette", "349"],
                                 capture_output=True, text=True)

@@ -24,6 +24,7 @@ python3 scripts/dcc.py colors --book D "#0093a5"
 python3 scripts/dcc.py colors --near "#2563eb" --metric ciede2000 --limit 5
 python3 scripts/dcc.py find --size 3 "Cerulian Blue" "#f9c1ce"
 python3 scripts/dcc.py find --size 3 --min-contrast 4.5 "Cerulian Blue"
+python3 scripts/dcc.py find --tag earthy --size 4 --min-contrast 4.5
 python3 scripts/dcc.py rank "#2563eb" "#ffefae" --size 3 --min-contrast 4.5 --limit 5
 ```
 
@@ -34,8 +35,8 @@ python3 scripts/dcc.py rank "#2563eb" "#ffefae" --size 3 --min-contrast 4.5 --li
   combination numbers. Use `--near HEX` with six hex digits and an optional leading `#`. Distances use Euclidean Lab (`cie76`) by default. Use
   `--metric ciede2000` for CIEDE2000. Both metrics convert the screen sRGB values to D50 Lab. Use `--limit N` to cap results.
 - `find` takes exact swatch names or full hex codes, ignores case, and requires every supplied swatch to be present. Use `--size` to filter by palette
-  size, `--min-contrast RATIO` (1 to 21) to require at least one swatch pair meeting that ratio, or omit swatches to browse by size. Use `colors`
-  to resolve spellings before trying a search again.
+  size and `--min-contrast RATIO` (1 to 21) to require at least one swatch pair meeting that ratio. Use `--tag botanical`, `--tag earthy`, or
+  `--tag industrial` to narrow any search to a curated selection. Omit swatches to browse by filter alone. Use `colors` to resolve spellings.
 - `rank` accepts one to four seed hex colors and assigns each to a distinct swatch. It sorts by the lowest total distance, then by palette number
   for ties, before rounding scores. `assignments` follow seed order and give the zero-based `swatch_index` and the distance for each match. Use
   `--metric` and `--limit` as with `colors`, and `--size` and `--min-contrast` as with `find`.
@@ -45,6 +46,8 @@ python3 scripts/dcc.py rank "#2563eb" "#ffefae" --size 3 --min-contrast 4.5 --li
 ## Apply a Palette
 
 For a UI/UX or design brief, select a few catalog palettes by size, contrast, and relevant swatches, then explain how each fits the brief.
+Use `find --tag` for these starting points. `botanical` suggests foliage and flowers, `earthy` suggests soil, clay, and stone, and `industrial`
+suggests steel, concrete, and safety markings. [Palette tags](references/palette-tags.json) are editorial selections keyed by combination number.
 If starting from brand or seed colors, use `rank` to compare palettes against all the seed colors. Use `find` when a specific Wada swatch must appear.
 
 Give the palette number and preserve swatch order and source spellings in the lookup.
