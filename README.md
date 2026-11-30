@@ -23,7 +23,7 @@ The DCC skill gives AI agents offline access to Sanzo Wada's *A Dictionary of Co
 * Theme UI, web apps, and games with 2-, 3-, and 4-color combinations.
 * Match a hex color to Wada swatches, or rank palettes against up to four seed colors.
 * Filter by WCAG contrast and palette size, and inspect every contrast pair in a palette.
-* Export a numbered palette as a labeled SVG preview.
+* Export a numbered palette as a labeled SVG preview or CSS custom properties.
 
 ---
 
@@ -60,6 +60,9 @@ python3 skills/dcc/scripts/dcc.py palette 241 --contrast
 
 # Save a labeled SVG preview
 python3 skills/dcc/scripts/dcc.py palette 241 --svg > palette-241.svg
+
+# Export CSS roles and report text contrast on stderr
+python3 skills/dcc/scripts/dcc.py palette 241 --css 'background=#ffefae' 'text=Dark Medici Blue' 'accent=#dd4027' > palette-241.css
 
 # Search swatches by name or hex
 python3 skills/dcc/scripts/dcc.py colors 'eugenia red'

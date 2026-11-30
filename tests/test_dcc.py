@@ -81,6 +81,45 @@ class DccTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("not allowed with", result.stderr)
 
+    def test_palette_css_reports_contrast_for_the_assigned_pair(self):
+        for text, hex_code, ratio, status in (
+            ("Dark Medici Blue", "#547076", "4.603", "meets"),
+            ("Isabella Color", "#c5a56e", "2.028", "below"),
+        ):
+            with self.subTest(text=text):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), "palette", "241", "--css",
+                     f"text={text}", "background=#FFEFae", "accent=#dd4027"],
+                    capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(result.stdout, f":root {{\n  --accent: #dd4027;\n  --background: #ffefae;\n"
+                                                f"  --text: {hex_code};\n}}\n")
+                self.assertIn(f"{ratio}:1 ({status} the 4.5:1 threshold", result.stderr)
+
+    def test_palette_css_exports_an_individual_role_without_a_contrast_report(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "palette", "241", "--css", "brand-accent=red orange"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(result.stdout, ":root {\n  --brand-accent: #dd4027;\n}\n")
+        self.assertEqual(result.stderr, "")
+
+    def test_palette_css_rejects_invalid_assignments_without_exporting(self):
+        for assignments, message in (
+            (("accent",), "expected ROLE=SWATCH"),
+            (("accent;}=#dd4027",), "expected ROLE=SWATCH"),
+            (("accent=#000000",), "swatch for accent is not in this palette"),
+            (("accent=#dd4027", "--css", "accent=#ffefae"), "duplicate CSS role: accent"),
+        ):
+            with self.subTest(assignments=assignments):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), "palette", "241", "--css", *assignments],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(message, result.stderr)
+
     def test_search_by_name_hex_and_book(self):
         variants = self.query("colors", "eugenia red")
         self.assertEqual([color["name"] for color in variants],

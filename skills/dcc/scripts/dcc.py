@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import re
+import sys
 from itertools import permutations
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
@@ -151,6 +152,32 @@ def palette_svg(number, swatches):
     return "\n".join([*lines, '  </g>', '</svg>'])
 
 
+def palette_css(swatches, rgbs, assignments):
+    """Return CSS custom properties and the contrast ratio for mapped body text."""
+    roles = {}
+    for assignment in assignments:
+        role, _, query = assignment.partition("=")
+        query = query.strip().casefold()
+        if not query or re.fullmatch(r"[a-z][a-z0-9-]*", role) is None:
+            raise ValueError(f"expected ROLE=SWATCH with a lowercase role name, got {assignment!r}")
+        if role in roles:
+            raise ValueError(f"duplicate CSS role: {role}")
+        index = next((i for i, swatch in enumerate(swatches) if matches(swatch, query)), None)
+        if index is None:
+            raise ValueError(f"swatch for {role} is not in this palette: {query!r}")
+        roles[role] = index
+
+    lines = [":root {"]
+    for role, index in sorted(roles.items(), key=lambda item: item[1]):
+        lines.append(f'  --{role}: {swatches[index]["hex"]};')
+    lines.append("}")
+
+    ratio = None
+    if "text" in roles and "background" in roles:
+        ratio = contrast_ratio(rgbs[roles["text"]], rgbs[roles["background"]])
+    return "\n".join(lines), ratio
+
+
 def rank_palettes(palettes, catalog, seeds, distance, limit):
     labs = {color["hex"]: srgb_to_lab(color["rgb"]) for color in catalog}
     distances = []
@@ -190,6 +217,8 @@ def main():
     palette_output = palette.add_mutually_exclusive_group()
     palette_output.add_argument("--contrast", action="store_true", help="include the pairwise contrast matrix")
     palette_output.add_argument("--svg", action="store_true", help="render a labeled SVG preview")
+    palette_output.add_argument("--css", action="extend", nargs="+", metavar="ROLE=SWATCH",
+                                help="export CSS custom properties")
     colors = commands.add_parser("colors", help="look up swatches by name or hex")
     colors.add_argument("query", nargs="?", default="")
     colors.add_argument("--book", type=str.upper, choices=tuple(BOOKS))
@@ -272,6 +301,19 @@ def main():
             swatches = palettes[args.number]
             if args.svg:
                 print(palette_svg(args.number, swatches))
+                return
+            if args.css is not None:
+                try:
+                    css, ratio = palette_css(swatches, palette_rgbs[args.number], args.css)
+                except ValueError as error:
+                    palette.error(str(error))
+                if ratio is not None:
+                    status = "meets" if ratio >= 4.5 else "below"
+                    print(
+                        f"Text/background contrast is {ratio:.3f}:1 ({status} the 4.5:1 threshold for normal text).",
+                        file=sys.stderr,
+                    )
+                print(css)
                 return
             result = {"number": args.number, "colors": swatches}
             if args.contrast:

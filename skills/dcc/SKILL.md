@@ -29,7 +29,7 @@ python3 scripts/dcc.py rank "#2563eb" "#ffefae" --size 3 --min-contrast 4.5 --li
 
 - `palette` returns the numbered palette and its ordered swatch names and hex values. Add `--contrast` for the `contrast` matrix. Rows and columns
   follow swatch order, and the ratios are unrounded. Use `--svg` to write a standalone preview with the palette number, swatch names, and hex values
-  in source order. Run the two options in separate calls if you need both outputs.
+  in source order. Request each output format in a separate call.
 - `colors` searches names by case-insensitive substring or matches a full hex code with a leading `#`. It returns hex, RGB, CMYK, Lab, book, and
   combination numbers. Use `--near HEX` with six hex digits and an optional leading `#`. Distances use Euclidean Lab (`cie76`) by default. Use
   `--metric ciede2000` for CIEDE2000. Both metrics convert the screen sRGB values to D50 Lab. Use `--limit N` to cap results.
@@ -53,6 +53,14 @@ Map the swatches to UI roles and CSS tokens using a 60–30–10 visual weight b
 - **2-color palettes (1–120):** Assign the lighter or more neutral swatch as background or surface, and the stronger swatch as primary accent or ink.
 - **3-color palettes (121–240):** Assign background, primary or surface, and accent.
 - **4-color palettes (241–348):** Assign background, surface or border, primary, and accent or highlight.
+
+Use `palette NUMBER --css ROLE=SWATCH ...` to export those assignments as CSS custom properties in source swatch order. Start each role with a
+lowercase letter and use lowercase letters, digits, and hyphens. Use exact swatch names or full hex codes with a leading `#`. When both `text` and
+`background` are assigned, the command reports their ratio and whether it meets 4.5:1 for normal text on stderr. The CSS goes to stdout.
+
+```sh
+python3 scripts/dcc.py palette 241 --css 'background=#ffefae' 'text=Dark Medici Blue' 'accent=#dd4027' > palette-241.css
+```
 
 Use `palette NUMBER --contrast` to check the swatch pairs assigned to adjacent UI roles. Check the actual rendered colors if you use opacity or
 derive new colors. WCAG AA calls for at least 4.5:1 for normal text, 3:1 for large text, and 3:1 for visual information needed to identify applicable
