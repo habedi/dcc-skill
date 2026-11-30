@@ -22,7 +22,7 @@ The DCC skill gives AI agents offline access to Sanzo Wada's *A Dictionary of Co
 * 348 color palettes and 159 swatches in hex, RGB, CMYK, and Lab.
 * Theme UI, web apps, and games with 2-, 3-, and 4-color combinations.
 * Match any hex color to the closest Wada swatch.
-* **Filter by WCAG contrast and palette size.
+* Filter by WCAG contrast and palette size.
 
 ---
 
@@ -66,7 +66,7 @@ python3 skills/dcc/scripts/dcc.py find --size 3 --min-contrast 4.5 'Cerulian Blu
 
 ---
 
-## License
+### License
 
 The DCC skill and the code in this repository are available under Apache License, Version 2.0 (see [LICENSE](LICENSE)).
 The bundled color data is available under the MIT license (see the [data source and notices](skills/dcc/references/source.md) for more information).

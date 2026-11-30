@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 
 CATALOG = Path(__file__).resolve().parents[1] / "references" / "colors.json"
@@ -11,13 +12,10 @@ BOOKS = "ABCDEF"
 
 def parse_hex(value):
     """Parse a #RRGGBB or RRGGBB hex string into an (r, g, b) tuple."""
-    text = value.strip().lstrip("#")
-    if len(text) != 6:
+    text = value.strip().removeprefix("#")
+    if re.fullmatch(r"[0-9a-fA-F]{6}", text) is None:
         raise ValueError(f"invalid hex color: {value}")
-    try:
-        return tuple(int(text[i : i + 2], 16) for i in (0, 2, 4))
-    except ValueError as exc:
-        raise ValueError(f"invalid hex color: {value}") from exc
+    return tuple(bytes.fromhex(text))
 
 
 def srgb_to_lab(rgb):
@@ -93,12 +91,15 @@ def main():
     find.add_argument(
         "--min-contrast",
         type=float,
-        help="minimum WCAG contrast ratio between at least two swatches",
+        help="minimum WCAG contrast ratio (1 to 21) between at least two swatches",
     )
     args = parser.parse_args()
 
     if args.command == "colors" and args.limit is not None and args.limit <= 0:
         parser.error("--limit must be positive")
+    if args.command == "find" and args.min_contrast is not None:
+        if not 1 <= args.min_contrast <= 21:
+            parser.error("--min-contrast must be between 1 and 21")
 
     target_lab = None
     if args.command == "colors" and args.near is not None:
@@ -120,12 +121,15 @@ def main():
                 del entry["swatch"]
                 item = {"book": book, **entry}
                 if target_lab is not None:
-                    item["distance"] = round(math.dist(color["lab"], target_lab), 2)
+                    item["distance"] = math.dist(srgb_to_lab(color["rgb"]), target_lab)
                 result.append(item)
         if target_lab is not None:
             result.sort(key=lambda item: item["distance"])
         if args.limit is not None:
             result = result[: args.limit]
+        if target_lab is not None:
+            for item in result:
+                item["distance"] = round(item["distance"], 2)
     else:
         palettes = {}
         palette_rgbs = {}

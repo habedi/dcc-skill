@@ -71,33 +71,62 @@ class DccTests(unittest.TestCase):
         self.assertIn("unknown palette number: 349", result.stderr)
 
     def test_colors_near_and_limit(self):
-        exact = self.query("colors", "--near", "#0093a5", "--limit", "1")
-        self.assertEqual(len(exact), 1)
-        self.assertEqual(exact[0]["name"], "Cerulian Blue")
-        self.assertLess(exact[0]["distance"], 2.0)
-
         nearest = self.query("colors", "--near", "2563eb", "--limit", "3")
         self.assertEqual(len(nearest), 3)
         distances = [item["distance"] for item in nearest]
         self.assertEqual(distances, sorted(distances))
 
-        bad_hex = subprocess.run([sys.executable, str(SCRIPT), "colors", "--near", "not-a-hex"],
-                                 capture_output=True, text=True)
-        self.assertEqual(bad_hex.returncode, 2)
-
         bad_limit = subprocess.run([sys.executable, str(SCRIPT), "colors", "--limit", "0"],
                                    capture_output=True, text=True)
         self.assertEqual(bad_limit.returncode, 2)
 
+    def test_colors_near_exact_screen_colors(self):
+        for hex_code, name in (
+            ("#0093a5", "Cerulian Blue"),
+            ("#00978d", "Benzol Green"),
+            ("#00939b", "Peacock Blue"),
+        ):
+            with self.subTest(hex_code=hex_code):
+                [exact] = self.query("colors", "--near", hex_code, "--limit", "1")
+                self.assertEqual(exact["name"], name)
+                self.assertEqual(exact["distance"], 0)
+
+    def test_colors_near_sorts_before_rounding(self):
+        nearest = self.query("colors", "--near", "#00008d", "--limit", "2")
+        self.assertEqual([color["name"] for color in nearest], ["Red Violet", "Blue Violet"])
+        self.assertEqual([color["distance"] for color in nearest], [44.81, 44.81])
+
+    def test_colors_near_rejects_invalid_hex(self):
+        for hex_code in ("not-a-hex", "##00ff00", "#-1ff00", "#a 0000"):
+            with self.subTest(hex_code=hex_code):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), "colors", "--near", hex_code],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("invalid hex color", result.stderr)
+
     def test_find_min_contrast(self):
+        self.assertEqual(len(self.query("find", "--min-contrast", "1")), 348)
         self.assertEqual(len(self.query("find", "--min-contrast", "4.5")), 135)
         self.assertEqual(len(self.query("find", "--min-contrast", "7.0")), 60)
+        self.assertEqual(self.query("find", "--min-contrast", "21"), [])
 
         filtered = self.query("find", "--size", "3", "--min-contrast", "4.5", "Cerulian Blue")
         self.assertGreater(len(filtered), 0)
         for palette in filtered:
             self.assertEqual(len(palette["colors"]), 3)
             self.assertTrue(any(c["name"] == "Cerulian Blue" for c in palette["colors"]))
+
+    def test_find_rejects_invalid_min_contrast(self):
+        for ratio in ("NaN", "inf", "-inf", "0.99", "21.01"):
+            with self.subTest(ratio=ratio):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), "find", f"--min-contrast={ratio}"],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--min-contrast", result.stderr)
 
 
 if __name__ == "__main__":

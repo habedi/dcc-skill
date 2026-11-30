@@ -27,9 +27,10 @@ python3 scripts/dcc.py find --size 3 --min-contrast 4.5 "Cerulian Blue"
 
 - `palette` returns the numbered palette and its ordered swatch names and hex values.
 - `colors` searches names by case-insensitive substring or matches a full hex code with a leading `#`. It returns hex, RGB, CMYK, Lab, book, and
-  combination numbers. Use `--near HEX` to rank swatches by CIE Lab distance from any hex color, and `--limit N` to cap results.
+  combination numbers. Use `--near HEX` with six hex digits and an optional leading `#`. It ranks by CIE Lab distance after converting the input and
+  swatch sRGB values to Lab. Use `--limit N` to cap results.
 - `find` takes exact swatch names or full hex codes, ignores case, and requires every supplied swatch to be present. Use `--size` to filter by palette
-  size, `--min-contrast RATIO` to require at least one swatch pair with that WCAG contrast ratio, or omit swatches to browse by size. Use `colors`
+  size, `--min-contrast RATIO` (1 to 21) to require at least one swatch pair meeting that ratio, or omit swatches to browse by size. Use `colors`
   to resolve spellings before trying a search again.
 - If Python is unavailable, read [references/colors.json](references/colors.json). Collect records whose `combinations` contain the requested number
   in file order. The `swatch` field is the zero-based book index (A–F).
